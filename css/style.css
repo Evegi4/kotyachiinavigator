@@ -210,6 +210,38 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 .floatingPanelClose:hover { color: #fff; }
 
+.locatorPanel { width: 440px; }
+.locatorGridWrap { margin: 10px 0; }
+.locatorSvg {
+  width: 100%; aspect-ratio: 10 / 6; display: block;
+  background: #0a0f18; border: 1px solid #35455e; border-radius: 6px;
+}
+.locatorGridLine { stroke: #35455e; stroke-width: 1; pointer-events: none; }
+.locatorCell { fill: transparent; stroke: rgba(255, 255, 255, 0.05); cursor: pointer; }
+.locatorCell:hover { fill: rgba(90, 200, 255, 0.25); }
+.locatorCell.marked { fill: #ff2fd0; fill-opacity: 0.75; }
+.locatorActions { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.locatorActions button {
+  background: #2b6cb0; color: #fff; border: none; border-radius: 4px;
+  padding: 5px 10px; cursor: pointer; font-size: 12px;
+}
+.locatorActions button:hover { background: #3a82cc; }
+.locatorCandidates { list-style: none; padding: 0; margin: 6px 0; font-size: 13px; }
+.locatorCandidates li {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 5px 0; border-bottom: 1px solid #253247; gap: 8px;
+}
+.locatorPickBtn {
+  background: #2b6cb0; color: #fff; border: none; border-radius: 4px;
+  padding: 3px 8px; cursor: pointer; font-size: 12px; white-space: nowrap;
+}
+.locatorPickBtn:hover { background: #3a82cc; }
+.locatorSuggestion {
+  font-size: 12px; color: #b8c4d8; margin: 6px 0; padding: 8px 10px;
+  background: #0f1826; border-radius: 6px; line-height: 1.5;
+}
+.locatorSuggestion strong { color: #e8edf5; }
+
 .edgeLine { fill: none; stroke-linecap: round; }
 .edgeLine.bidir { stroke: #ffea40; stroke-width: 4; }
 .edgeLine.oneway { stroke: #ee321f; stroke-width: 4; }

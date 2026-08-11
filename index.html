@@ -48,6 +48,7 @@
           <label class="settingsRow toggle"><input type="checkbox" id="toggleBends" checked> исходные изломы линий</label>
         </div>
       </div>
+      <button type="button" id="locatorBtn" class="settingsBtn">🧭 Где я?</button>
     </div>
   </header>
 
@@ -86,6 +87,17 @@
   <div id="nodeInfoContent"></div>
 </div>
 
-<script src="js/app.js?v=33"></script>
+<div id="locatorPanel" class="floatingPanel locatorPanel" style="display:none">
+  <button type="button" id="locatorCloseBtn" class="floatingPanelClose" aria-label="Закрыть">×</button>
+  <h2>Где я?</h2>
+  <p class="hint">Отметьте на сетке, где в своей комнате вы видите порталы (тип и цвет неважны — игроку они все выглядят одинаково).</p>
+  <div id="locatorGrid" class="locatorGridWrap"></div>
+  <div class="locatorActions">
+    <button type="button" id="locatorClearBtn">Очистить отметки</button>
+  </div>
+  <div id="locatorResults"></div>
+</div>
+
+<script src="js/app.js?v=34"></script>
 </body>
 </html>

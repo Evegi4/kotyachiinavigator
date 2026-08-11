@@ -625,6 +625,192 @@ function hideNodeInfoPanel() {
   document.getElementById('nodeInfoPanel').style.display = 'none';
 }
 
+state.locatorMarks = new Set();
+
+function nodeFingerprint(node) {
+  const set = new Set();
+  for (const ex of node.exits || []) {
+    if (ex.cellRow == null || ex.cellCol == null) continue;
+    set.add(`${ex.cellRow},${ex.cellCol}`);
+  }
+  return set;
+}
+
+function setsEqual(a, b) {
+  if (a.size !== b.size) return false;
+  for (const x of a) if (!b.has(x)) return false;
+  return true;
+}
+
+function symmetricDifferenceSize(a, b) {
+  let count = 0;
+  for (const x of a) if (!b.has(x)) count++;
+  for (const x of b) if (!a.has(x)) count++;
+  return count;
+}
+
+function findLocationCandidates(markKeys) {
+  const exact = [];
+  const approx = [];
+  for (const n of state.data.nodes) {
+    const fp = nodeFingerprint(n);
+    if (setsEqual(fp, markKeys)) { exact.push(n); continue; }
+    approx.push({ node: n, diff: symmetricDifferenceSize(fp, markKeys) });
+  }
+  if (exact.length) return { exact: true, candidates: exact };
+  approx.sort((a, b) => a.diff - b.diff);
+  const minDiff = approx.length ? approx[0].diff : Infinity;
+  if (minDiff > 2) return { exact: false, candidates: [], diff: minDiff };
+  return { exact: false, candidates: approx.filter(a => a.diff === minDiff).map(a => a.node), diff: minDiff };
+}
+
+function computeDisambiguation(candidates) {
+  if (candidates.length < 2) return [];
+  const fps = candidates.map(n => nodeFingerprint(n));
+  const common = [...fps[0]].filter(key => fps.every(fp => fp.has(key)));
+
+  const suggestions = common.map(key => {
+    const [row, col] = key.split(',').map(Number);
+    const perCandidate = candidates.map(n => {
+      const ex = (n.exits || []).find(e => e.cellRow === row && e.cellCol === col);
+      const destinations = [];
+      if (ex && ex.type === 'gateway') {
+        const gw = (state.gateways || []).find(g => g.parentId === n.id && g.cx === ex.cx && g.cy === ex.cy);
+        if (gw) destinations.push(gw.id);
+      } else if (ex && ex._edges) {
+        for (const { edge, direction } of ex._edges) {
+          if (direction !== 'from') continue;
+          if (!destinations.includes(edge.to)) destinations.push(edge.to);
+        }
+      }
+      return { node: n, exit: ex, destinations };
+    });
+    const distinctOutcomes = new Set(perCandidate.flatMap(p => p.destinations)).size;
+    return { row, col, perCandidate, distinctOutcomes };
+  });
+
+  suggestions.sort((a, b) => b.distinctOutcomes - a.distinctOutcomes);
+  return suggestions;
+}
+
+function buildLocatorGrid() {
+  const container = document.getElementById('locatorGrid');
+  if (!container) return;
+  const w = 400, h = 240;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('class', 'locatorSvg');
+  const cw = w / INNER_COLS, ch = h / INNER_ROWS;
+
+  for (let r = 0; r < INNER_ROWS; r++) {
+    for (let c = 0; c < INNER_COLS; c++) {
+      const key = `${r},${c}`;
+      const cell = svgEl('rect', {
+        x: c * cw, y: r * ch, width: cw, height: ch,
+        class: 'locatorCell' + (state.locatorMarks.has(key) ? ' marked' : ''),
+      });
+      cell.addEventListener('click', () => {
+        if (state.locatorMarks.has(key)) state.locatorMarks.delete(key);
+        else state.locatorMarks.add(key);
+        buildLocatorGrid();
+        runLocatorSearch();
+      });
+      svg.appendChild(cell);
+    }
+  }
+  for (let c = 1; c < INNER_COLS; c++) {
+    svg.appendChild(svgEl('line', { class: 'locatorGridLine', x1: c * cw, y1: 0, x2: c * cw, y2: h }));
+  }
+  for (let r = 1; r < INNER_ROWS; r++) {
+    svg.appendChild(svgEl('line', { class: 'locatorGridLine', x1: 0, y1: r * ch, x2: w, y2: r * ch }));
+  }
+
+  container.innerHTML = '';
+  container.appendChild(svg);
+}
+
+function destinationLabel(id) {
+  const gw = state.gatewaysById.get(id);
+  if (gw) return `🚪 ${gw.label}`;
+  const n = state.nodesById.get(id);
+  return n ? nodeLabel(n) : id;
+}
+
+function runLocatorSearch() {
+  const resultsEl = document.getElementById('locatorResults');
+  if (!resultsEl) return;
+
+  if (state.locatorMarks.size === 0) {
+    resultsEl.innerHTML = '<p class="hint">Отметьте на сетке порталы, которые видите в своей комнате.</p>';
+    return;
+  }
+
+  const result = findLocationCandidates(state.locatorMarks);
+  const candidates = result.candidates;
+
+  if (!candidates.length) {
+    resultsEl.innerHTML = '<p class="hint">Совпадений не найдено даже приблизительно. Проверьте отметки.</p>';
+    return;
+  }
+
+  let html = result.exact
+    ? `<h3>Возможные локации (${candidates.length})</h3>`
+    : `<p class="hint">Точных совпадений нет, ближайшие варианты (расхождение по порталам: ${result.diff}):</p>`;
+
+  html += '<ul class="locatorCandidates">' + candidates.map(n =>
+    `<li><span>${nodeLabel(n)}</span><button type="button" class="locatorPickBtn" data-id="${n.id}">Это я, откуда →</button></li>`
+  ).join('') + '</ul>';
+
+  if (candidates.length > 1) {
+    const suggestions = computeDisambiguation(candidates);
+    if (suggestions.length) {
+      html += '<h3>Куда безопасно пойти, чтобы уточнить</h3>';
+      html += suggestions.slice(0, 3).map(s => {
+        const sample = s.perCandidate.find(p => p.exit);
+        const sideText = sample ? (sideLabels[sample.exit.side] || sample.exit.side) : `ряд ${s.row + 1}, кол ${s.col + 1}`;
+        const rows = s.perCandidate.map(p => {
+          const to = p.destinations.length ? p.destinations.map(destinationLabel).join(' / ') : 'неизвестно';
+          return `${nodeLabel(p.node)} → ${to}`;
+        }).join('; ');
+        const usefulness = s.distinctOutcomes > 1
+          ? 'этот портал есть у всех кандидатов и ведёт в разные места - по итогу станет ясно, где вы были'
+          : 'этот портал есть у всех кандидатов, но данных о том, куда он ведёт, мало для однозначного вывода';
+        return `<div class="locatorSuggestion"><strong>Портал: ${sideText}</strong> - ${usefulness}.<br>${rows}</div>`;
+      }).join('');
+    } else {
+      html += '<p class="hint">У кандидатов нет общего портала - надёжного безопасного варианта не нашлось.</p>';
+    }
+  }
+
+  resultsEl.innerHTML = html;
+  resultsEl.querySelectorAll('.locatorPickBtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setFromId(btn.dataset.id);
+      hideLocatorPanel();
+    });
+  });
+}
+
+function centerFloatingPanel(panel) {
+  const rect = panel.getBoundingClientRect();
+  panel.style.left = Math.max(10, (window.innerWidth - rect.width) / 2) + 'px';
+  panel.style.top = Math.max(10, (window.innerHeight - rect.height) / 2) + 'px';
+}
+
+function toggleLocatorPanel() {
+  const panel = document.getElementById('locatorPanel');
+  const opening = panel.style.display === 'none';
+  if (!opening) { hideLocatorPanel(); return; }
+  panel.style.display = '';
+  buildLocatorGrid();
+  runLocatorSearch();
+  centerFloatingPanel(panel);
+}
+
+function hideLocatorPanel() {
+  document.getElementById('locatorPanel').style.display = 'none';
+}
+
 function buildAdjacency() {
   const adj = new Map();
   for (const n of state.data.nodes) adj.set(n.id, []);
@@ -1026,10 +1212,25 @@ function setupControls() {
     saveState();
   });
   document.getElementById('nodeInfoCloseBtn').addEventListener('click', hideNodeInfoPanel);
+  document.getElementById('locatorBtn').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    toggleLocatorPanel();
+  });
+  document.getElementById('locatorCloseBtn').addEventListener('click', hideLocatorPanel);
+  document.getElementById('locatorClearBtn').addEventListener('click', () => {
+    state.locatorMarks.clear();
+    buildLocatorGrid();
+    runLocatorSearch();
+  });
   document.addEventListener('click', hideContextMenu);
   document.addEventListener('click', (ev) => {
     const panel = document.getElementById('nodeInfoPanel');
     if (panel.style.display !== 'none' && !panel.contains(ev.target)) hideNodeInfoPanel();
+  });
+  document.addEventListener('click', (ev) => {
+    const panel = document.getElementById('locatorPanel');
+    const btn = document.getElementById('locatorBtn');
+    if (panel.style.display !== 'none' && !panel.contains(ev.target) && ev.target !== btn) hideLocatorPanel();
   });
   document.addEventListener('contextmenu', (ev) => {
     if (ctxMenuEl && !ctxMenuEl.contains(ev.target)) hideContextMenu();
@@ -1040,6 +1241,7 @@ function setupControls() {
     if (ev.key === 'Escape') {
       hideContextMenu();
       hideNodeInfoPanel();
+      hideLocatorPanel();
       document.getElementById('settingsMenu').style.display = 'none';
       if (state.pickMode) exitPickMode();
     }
