@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Навигатор локации</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="dataWarning" style="display:none"></div>
+  <header id="topbar">
+    <h1>Навигатор локации</h1>
+    <div id="controls">
+      <div id="routePicker">
+        <div class="routeSlot" id="fromSlot">
+          <div class="routeChip" id="fromChip" style="display:none">
+            <span class="routeChipLabel" id="fromChipLabel"></span>
+            <button type="button" class="routeChipClear" id="fromChipClear" title="Изменить">×</button>
+          </div>
+          <div class="searchField" id="fromSearch">
+            <input type="text" id="fromInput" list="fromDatalist" placeholder="Откуда…" autocomplete="off">
+            <datalist id="fromDatalist"></datalist>
+            <button type="button" id="fromPickBtn" class="pickBtn" title="Выбрать на локации">📍</button>
+          </div>
+        </div>
+        <button type="button" id="swapBtn" class="pickBtn" title="Поменять местами" style="display:none">⇄</button>
+        <div class="routeSlot" id="toSlot" style="display:none">
+          <div class="routeChip" id="toChip" style="display:none">
+            <span class="routeChipLabel" id="toChipLabel"></span>
+            <button type="button" class="routeChipClear" id="toChipClear" title="Изменить">×</button>
+          </div>
+          <div class="searchField" id="toSearch">
+            <input type="text" id="toInput" list="toDatalist" placeholder="Куда…" autocomplete="off">
+            <datalist id="toDatalist"></datalist>
+            <button type="button" id="toPickBtn" class="pickBtn" title="Выбрать на локации">📍</button>
+          </div>
+        </div>
+        <span id="routePickerHint" class="routeHint"></span>
+      </div>
+      <div class="settingsMenuWrap">
+        <button type="button" id="settingsBtn" class="settingsBtn">⚙ Настройки</button>
+        <div id="settingsMenu" class="settingsMenu" style="display:none">
+          <label class="settingsRow">Фон карты:
+            <select id="bgModeSelect"></select>
+          </label>
+          <label class="settingsRow toggle"><input type="checkbox" id="toggleIds"> ID узлов</label>
+          <label class="settingsRow toggle"><input type="checkbox" id="toggleBends" checked> исходные изломы линий</label>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="mapWrap">
+      <svg id="mapSvg" xmlns="http://www.w3.org/2000/svg">
+        <g id="worldGroup">
+          <image id="bgImage" href="assets/map_original.png" x="0" y="0" width="3016" height="4024" opacity="0.55"></image>
+          <g id="edgesLayer"></g>
+          <g id="nodesLayer"></g>
+          <g id="routeLayer"></g>
+        </g>
+      </svg>
+    </div>
+  </main>
+</div>
+
+<div id="routeDock" style="display:none"></div>
+
+<div id="legend">
+  <div id="legendHeader">
+    <h3>Легенда</h3>
+    <button type="button" id="legendToggleBtn" aria-label="Свернуть/развернуть легенду">▾</button>
+  </div>
+  <div id="legendBody">
+    <div><span class="dot green"></span> переход</div>
+    <div><span class="dot blue"></span> сам в себя</div>
+    <div><span class="dot brown"></span> тупик</div>
+    <div><span class="line yellow"></span> двусторонний переход</div>
+    <div><span class="line red"></span> односторонний переход</div>
+    <div><span class="dot green unwired-legend"></span> переход без связи</div>
+  </div>
+</div>
+
+<div id="nodeInfoPanel" class="floatingPanel" style="display:none">
+  <button type="button" id="nodeInfoCloseBtn" class="floatingPanelClose" aria-label="Закрыть">×</button>
+  <div id="nodeInfoContent"></div>
+</div>
+
+<script src="js/app.js?v=30"></script>
+</body>
+</html>
