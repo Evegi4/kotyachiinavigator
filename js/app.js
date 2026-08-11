@@ -735,6 +735,17 @@ function boxForId(id) {
   return null;
 }
 
+function exitsForId(id) {
+  const n = state.nodesById.get(id);
+  if (n) return n.exits || [];
+  const gw = state.gatewaysById.get(id);
+  if (gw) {
+    const p = state.nodesById.get(gw.parentId);
+    if (p) return p.exits || [];
+  }
+  return [];
+}
+
 function exitHighlightFor(edge, side) {
   if (side === 'from') return edge.fromExit || (edge.color === 'gateway' ? edge.toExit : null);
   return edge.toExit || null;
@@ -760,13 +771,6 @@ function resolveExit(nodeId, edge, side) {
   return findExitOnNode(nodeId, point);
 }
 
-function edgeSideLabel(edge, nodeId) {
-  const ex = resolveExit(nodeId, edge, 'from');
-  const side = ex ? (sideLabels[ex.side] || ex.side) : null;
-  const kind = edge.bidirectional ? 'двусторонний' : 'односторонний';
-  return side ? `${kind}, ${side}` : kind;
-}
-
 function buildThumb(nodeId, exitObj) {
   const box = boxForId(nodeId);
   if (!box) return null;
@@ -784,6 +788,15 @@ function buildThumb(nodeId, exitObj) {
   }
   for (let r = 1; r < INNER_ROWS; r++) {
     thumb.appendChild(svgEl('line', { class: 'thumbGrid', x1: 0, y1: r * ch, x2: box.w, y2: r * ch }));
+  }
+
+  for (const ex of exitsForId(nodeId)) {
+    if (ex.cellRow == null || ex.cellCol == null || ex === exitObj) continue;
+    thumb.appendChild(svgEl('circle', {
+      class: 'thumbExitDot',
+      cx: ex.cellCol * cw + cw / 2, cy: ex.cellRow * ch + ch / 2,
+      r: Math.min(cw, ch) * 0.3,
+    }));
   }
 
   if (exitObj && exitObj.cellRow != null && exitObj.cellCol != null) {
@@ -874,7 +887,7 @@ function renderRouteStepper() {
 
   const mid = document.createElement('div');
   mid.className = 'dockMid';
-  mid.innerHTML = `<div class="dockArrow">→</div><div class="dockEdgeLabel">${edgeSideLabel(edge, fromId)}</div>`;
+  mid.innerHTML = `<div class="dockArrow">→</div>`;
   row.appendChild(mid);
 
   const toCol = document.createElement('div');
@@ -902,12 +915,10 @@ function renderRouteStepper() {
 
   el.appendChild(row);
 
-  if (toId !== finalId) {
-    const goal = document.createElement('div');
-    goal.className = 'dockGoal';
-    goal.textContent = `Конечная точка: ${nodeOrGatewayLabel(finalId)}`;
-    el.appendChild(goal);
-  }
+  const goal = document.createElement('div');
+  goal.className = 'dockGoal';
+  goal.textContent = toId !== finalId ? `Конечная точка: ${nodeOrGatewayLabel(finalId)}` : '';
+  el.appendChild(goal);
 }
 
 function clampView(x, y, scale) {
@@ -942,6 +953,7 @@ function fitToContent() {
 
 function setupPanZoom() {
   let dragging = false, lastX = 0, lastY = 0;
+  mapWrap.addEventListener('dragstart', (e) => e.preventDefault());
   mapWrap.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     dragging = true; lastX = e.clientX; lastY = e.clientY;

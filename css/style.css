@@ -4,6 +4,12 @@ html, body {
   font-family: "Segoe UI", Arial, sans-serif;
   background: #0d1420;
   color: #e8edf5;
+    user-select: none;
+  -webkit-user-select: none;
+}
+input, textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 #app { display: flex; flex-direction: column; height: 100vh; }
 
@@ -79,6 +85,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #mapWrap.picking { cursor: crosshair; }
 #mapWrap.picking .sqNode rect.box { cursor: crosshair; }
 #mapSvg { width: 100%; height: 100%; display: block; }
+#mapSvg image { -webkit-user-drag: none; }
 
 #pickHint {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
@@ -94,6 +101,7 @@ main { flex: 1; display: flex; min-height: 0; }
 
 .thumbBox { fill: rgba(202, 182, 141, 0.15); stroke: #3d8f4c; stroke-width: 3; }
 .thumbGrid { stroke: #ff2fd0; stroke-width: 0.5; stroke-opacity: 0.5; }
+.thumbExitDot { fill: rgba(255, 255, 255, 0.55); stroke: #000; stroke-width: 1; }
 .thumbHighlightCell { fill: #21d0e8; fill-opacity: 0.55; stroke: #21d0e8; stroke-width: 2; }
 
 #legend {
@@ -164,7 +172,6 @@ main { flex: 1; display: flex; min-height: 0; }
   50% { stroke-opacity: 0.25; }
 }
 .unwired-label { color: #ff9d3d; }
-.dot.unwired-legend { box-shadow: 0 0 0 3px #ff9d3d; }
 .cellGrid { stroke: #ff2fd0; stroke-width: 0.5; stroke-opacity: 0.5; pointer-events: none; }
 
 #nodeContextMenu {
@@ -219,7 +226,7 @@ main { flex: 1; display: flex; min-height: 0; }
   border: 1px solid #253247; border-radius: 10px;
   padding: 12px 16px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
-  max-width: calc(100vw - 32px);
+  width: 630px; max-width: calc(100vw - 32px);
 }
 .dockTitleRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .dockHeader { font-size: 12px; color: #9fb2cc; text-transform: uppercase; letter-spacing: .05em; }
@@ -229,15 +236,18 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 .dockCloseBtn:hover { color: #fff; }
 .dockRow { display: flex; align-items: center; gap: 12px; }
-.dockCol { text-align: center; }
+.dockCol { text-align: center; flex-shrink: 0; }
 .dockThumb {
   width: 200px; height: 200px; display: block;
   background: #0a0f18; border: 1px solid #35455e; border-radius: 8px;
 }
-.dockCaption { font-size: 12px; margin-top: 4px; color: #e8edf5; max-width: 200px; overflow-wrap: break-word; }
-.dockMid { text-align: center; min-width: 70px; }
+.dockCaption {
+  font-size: 12px; margin-top: 4px; color: #e8edf5;
+  max-width: 200px; overflow-wrap: break-word;
+  min-height: 32px; display: flex; align-items: center; justify-content: center;
+}
+.dockMid { text-align: center; width: 70px; flex-shrink: 0; }
 .dockArrow { font-size: 26px; color: #ff2fd0; line-height: 1; }
-.dockEdgeLabel { font-size: 11px; color: #9fb2cc; margin-top: 2px; }
 .dockNavBtn {
   background: #2b6cb0; color: #fff; border: none; border-radius: 8px;
   width: 40px; height: 40px; flex-shrink: 0;
@@ -245,4 +255,4 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 .dockNavBtn:hover:not(:disabled) { background: #3a82cc; }
 .dockNavBtn:disabled { background: #24344a; color: #6c7a90; cursor: default; }
-.dockGoal { font-size: 12px; color: #7c8aa0; margin-top: 10px; text-align: center; }
+.dockGoal { font-size: 12px; color: #7c8aa0; margin-top: 10px; text-align: center; min-height: 16px; }
