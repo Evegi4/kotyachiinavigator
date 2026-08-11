@@ -709,7 +709,8 @@ function buildLocatorGrid() {
         x: c * cw, y: r * ch, width: cw, height: ch,
         class: 'locatorCell' + (state.locatorMarks.has(key) ? ' marked' : ''),
       });
-      cell.addEventListener('click', () => {
+      cell.addEventListener('click', (ev) => {
+        ev.stopPropagation();
         if (state.locatorMarks.has(key)) state.locatorMarks.delete(key);
         else state.locatorMarks.add(key);
         buildLocatorGrid();
