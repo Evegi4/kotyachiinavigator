@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Навигатор локации</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
 <div id="app">
@@ -48,6 +48,7 @@
           <label class="settingsRow toggle"><input type="checkbox" id="toggleBends" checked> исходные изломы линий</label>
         </div>
       </div>
+      <button type="button" id="locatorBtn" class="settingsBtn">🧭 Где я?</button>
     </div>
   </header>
 
@@ -78,7 +79,6 @@
     <div><span class="dot brown"></span> тупик</div>
     <div><span class="line yellow"></span> двусторонний переход</div>
     <div><span class="line red"></span> односторонний переход</div>
-    <div><span class="dot green unwired-legend"></span> переход без связи</div>
   </div>
 </div>
 
@@ -87,6 +87,24 @@
   <div id="nodeInfoContent"></div>
 </div>
 
-<script src="js/app.js?v=30"></script>
+<div id="locatorPanel" class="floatingPanel locatorPanel" style="display:none">
+  <div class="floatingPanelHeader" id="locatorDragHandle">
+    <h2>Где я?</h2>
+    <div class="floatingPanelHeaderBtns">
+      <button type="button" id="locatorCollapseBtn" aria-label="Свернуть">▾</button>
+      <button type="button" id="locatorCloseBtn" aria-label="Закрыть">×</button>
+    </div>
+  </div>
+  <div class="locatorBody" id="locatorBody">
+    <p class="hint">Отметьте на сетке, где в своей комнате вы видите переходы (тип и цвет неважны — игроку они все выглядят одинаково).</p>
+    <div id="locatorGrid" class="locatorGridWrap"></div>
+    <div class="locatorActions">
+      <button type="button" id="locatorClearBtn">Очистить отметки</button>
+    </div>
+    <div id="locatorResults"></div>
+  </div>
+</div>
+
+<script src="js/app.js?v=66"></script>
 </body>
 </html>
