@@ -289,6 +289,7 @@ function renderNodes() {
       dot.appendChild(title);
       dot.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        if (state.distanceMapMode) { handleDistanceMapClick(n.id); return; }
         if (state.pickMode) { handlePick(n.id); return; }
         selectNode(n.id, e);
       });
@@ -296,6 +297,7 @@ function renderNodes() {
     }
 
     g.addEventListener('click', () => {
+      if (state.distanceMapMode) { handleDistanceMapClick(n.id); return; }
       if (state.pickMode) { handlePick(n.id); return; }
       selectNode(n.id);
     });
@@ -637,6 +639,12 @@ state.locatorSuggestedKey = null;
 
 state.locatorPath = [];
 
+state.distanceClues = [];
+state.distanceMatrix = null;
+state.distanceMapMode = false;
+state.distanceTypingId = null;
+state.distanceTypingBuffer = '';
+
 function nodeFingerprint(node) {
   const set = new Set();
   for (const ex of node.exits || []) {
@@ -835,14 +843,15 @@ function runLocatorSearch() {
   renderLocatorResults();
 }
 
-function wireLocatorPickButtons(container) {
+function wireLocatorPickButtons(container, onDone) {
 
+  const close = onDone || hideLocatorPanel;
   container.querySelectorAll('.locatorPickBtn').forEach(btn => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.id;
       selectNode(id);
       focusOnLocation(id);
-      hideLocatorPanel();
+      close();
     });
   });
 }
@@ -1339,6 +1348,11 @@ function applyLocatorCollapsed() {
   btn.title = state.locatorCollapsed ? 'Развернуть' : 'Свернуть';
 }
 
+function toggleDistanceMode() {
+  if (state.distanceMapMode) exitDistanceMapMode();
+  else enterDistanceMapMode();
+}
+
 function makeDraggable(panel, handle) {
   let dragging = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
   handle.addEventListener('mousedown', (e) => {
@@ -1420,6 +1434,314 @@ function findRoute(fromId, toId) {
     path.unshift(cur);
   }
   return { path, edgesUsed };
+}
+
+function distancesFrom(fromId) {
+  const adj = buildAdjacency();
+  const dist = new Map([[fromId, 0]]);
+  const queue = [fromId];
+  let qi = 0;
+  while (qi < queue.length) {
+    const u = queue[qi++];
+    const d = dist.get(u);
+    for (const { to } of adj.get(u) || []) {
+      if (!dist.has(to)) {
+        dist.set(to, d + 1);
+        queue.push(to);
+      }
+    }
+  }
+  return dist;
+}
+
+function getDistanceMatrix() {
+  if (state.distanceMatrix) return state.distanceMatrix;
+  const matrix = new Map();
+  for (const n of state.data.nodes) matrix.set(n.id, distancesFrom(n.id));
+  state.distanceMatrix = matrix;
+  return matrix;
+}
+
+const DISTANCE_LOCATOR_START_ID = 'R16C04';
+
+function distanceClueMatches(matrix, fromId, targetId, clue) {
+  const d = matrix.get(fromId)?.get(targetId);
+  if (clue === '>20') return d == null || d > 20;
+  return d === clue;
+}
+
+function filterByDistanceClues(clues) {
+  const matrix = getDistanceMatrix();
+  return state.data.nodes.filter(n => clues.every(c => distanceClueMatches(matrix, c.fromId, n.id, c.distance)));
+}
+
+function suggestNextDistanceQuery(candidates, usedIds, currentPos) {
+  const matrix = getDistanceMatrix();
+  const refId = currentPos || DISTANCE_LOCATOR_START_ID;
+  const refDist = matrix.get(refId) || new Map();
+  const total = candidates.length;
+  let best = null, bestEfficiency = -Infinity;
+  for (const n of state.data.nodes) {
+    if (usedIds.has(n.id)) continue;
+    const fromDist = matrix.get(n.id);
+    const buckets = new Map();
+    for (const cand of candidates) {
+      const d = fromDist.get(cand.id);
+      const key = (d == null || d > 20) ? 'unknown' : d;
+      buckets.set(key, (buckets.get(key) || 0) + 1);
+    }
+    let worst = 0;
+    for (const count of buckets.values()) if (count > worst) worst = count;
+    if (worst >= total) continue;
+
+    const hops = refDist.get(n.id);
+    if (hops == null) continue;
+    const cost = hops + 1;
+    const bits = Math.log2(total / worst);
+    const efficiency = bits / cost;
+    if (efficiency > bestEfficiency) {
+      bestEfficiency = efficiency;
+      best = n;
+    }
+  }
+  return best;
+}
+
+function enterDistanceMapMode() {
+  state.distanceMapMode = true;
+  mapWrap.classList.add('picking');
+  showDistanceMapHint();
+  applyDistanceMapHighlight();
+  renderDistanceLabels();
+}
+
+function exitDistanceMapMode() {
+  cancelDistanceTyping();
+  state.distanceMapMode = false;
+  mapWrap.classList.remove('picking');
+  hideDistanceMapHint();
+  clearDistanceMapHighlight();
+  renderDistanceLabels();
+}
+
+function showDistanceMapHint() {
+  let hint = document.getElementById('pickHint');
+  if (!hint) {
+    hint = document.createElement('div');
+    hint.id = 'pickHint';
+    mapWrap.appendChild(hint);
+  }
+  hint.innerHTML = '';
+
+  const candidates = filterByDistanceClues(state.distanceClues);
+  const status = document.createElement('span');
+  if (!state.distanceClues.length) {
+    status.textContent = 'Кликните локацию и введите расстояние до цели (0-20, «+» - больше 20)';
+  } else if (!candidates.length) {
+    status.textContent = 'Противоречивые данные - подходящих локаций не осталось.';
+  } else if (candidates.length === 1) {
+    status.innerHTML = `Локация определена: <strong>${nodeLabel(candidates[0])}</strong>`;
+  } else {
+    const fromId = getSuggestedDistanceFromId(candidates);
+    status.innerHTML = `Подходит: <strong>${candidates.length}</strong> · далее узнайте расстояние от <strong>${nodeOrGatewayLabel(fromId)}</strong>`;
+  }
+  hint.appendChild(status);
+
+  if (candidates.length === 1) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pickHintBtn';
+    btn.textContent = 'Камера →';
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      selectNode(candidates[0].id);
+      focusOnLocation(candidates[0].id);
+    });
+    hint.appendChild(btn);
+  }
+
+  if (state.distanceClues.length) {
+    const restartBtn = document.createElement('button');
+    restartBtn.type = 'button';
+    restartBtn.className = 'pickHintBtn';
+    restartBtn.textContent = 'Начать заново';
+    restartBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      cancelDistanceTyping();
+      state.distanceClues = [];
+      renderDistanceLabels();
+      applyDistanceMapHighlight();
+      showDistanceMapHint();
+    });
+    hint.appendChild(restartBtn);
+  }
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'pickHintBtn';
+  closeBtn.textContent = 'Закрыть';
+  closeBtn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    exitDistanceMapMode();
+  });
+  hint.appendChild(closeBtn);
+
+  hint.style.display = '';
+}
+
+function hideDistanceMapHint() {
+  const hint = document.getElementById('pickHint');
+  if (hint) hint.style.display = 'none';
+}
+
+function handleDistanceMapClick(nodeId) {
+  const existingIdx = state.distanceClues.findIndex(c => c.fromId === nodeId);
+  if (existingIdx !== -1 && state.distanceTypingId !== nodeId) {
+    if (state.distanceTypingId) {
+      if (state.distanceTypingBuffer) commitDistanceTyping();
+      else cancelDistanceTyping();
+    }
+    state.distanceClues.splice(existingIdx, 1);
+    renderDistanceLabels();
+    applyDistanceMapHighlight();
+    showDistanceMapHint();
+    return;
+  }
+  if (state.distanceTypingId && state.distanceTypingId !== nodeId) {
+    if (state.distanceTypingBuffer) commitDistanceTyping();
+    else cancelDistanceTyping();
+  }
+  state.distanceTypingId = nodeId;
+  state.distanceTypingBuffer = '';
+  renderDistanceLabels();
+}
+
+function commitDistanceTyping() {
+  const id = state.distanceTypingId;
+  const buffer = state.distanceTypingBuffer;
+  state.distanceTypingId = null;
+  state.distanceTypingBuffer = '';
+  if (!id || !buffer) { renderDistanceLabels(); return; }
+  const num = Number(buffer);
+  if (!Number.isInteger(num) || num < 0 || num > 20) { renderDistanceLabels(); return; }
+  addDistanceClue(id, num);
+}
+
+function commitDistanceTypingFar() {
+  const id = state.distanceTypingId;
+  state.distanceTypingId = null;
+  state.distanceTypingBuffer = '';
+  if (!id) return;
+  addDistanceClue(id, '>20');
+}
+
+function cancelDistanceTyping() {
+  state.distanceTypingId = null;
+  state.distanceTypingBuffer = '';
+  renderDistanceLabels();
+}
+
+function addDistanceClue(fromId, distance) {
+  state.distanceClues = state.distanceClues.filter(c => c.fromId !== fromId);
+  state.distanceClues.push({ fromId, distance });
+  renderDistanceLabels();
+  applyDistanceMapHighlight();
+  showDistanceMapHint();
+}
+
+function computeDerivedDistances(candidates) {
+  const result = new Map();
+  if (!candidates.length) return result;
+  const matrix = getDistanceMatrix();
+  const usedIds = new Set(state.distanceClues.map(c => c.fromId));
+  for (const n of state.data.nodes) {
+    if (usedIds.has(n.id) || n.id === state.distanceTypingId) continue;
+    const fromDist = matrix.get(n.id);
+    let value, consistent = true;
+    for (const cand of candidates) {
+      const raw = fromDist.get(cand.id);
+      const key = (raw == null || raw > 20) ? '>20' : raw;
+      if (value === undefined) value = key;
+      else if (value !== key) { consistent = false; break; }
+    }
+    if (consistent && value !== undefined) result.set(n.id, value);
+  }
+  return result;
+}
+
+function appendDistanceBadge(layer, n, text, cls) {
+  const cx = n.x + n.w - 22, cy = n.y + n.h - 22, r = 19;
+  const g = svgEl('g', { class: 'distanceBadge' });
+  g.appendChild(svgEl('circle', { class: 'distanceBadgeBg ' + cls, cx, cy, r }));
+  const t = svgEl('text', {
+    class: 'distanceBadgeText ' + cls, x: cx, y: cy,
+    'text-anchor': 'middle', 'dominant-baseline': 'central',
+  });
+  t.textContent = text;
+  g.appendChild(t);
+  layer.appendChild(g);
+}
+
+function renderDistanceLabels() {
+  const layer = document.getElementById('distanceLabelsLayer');
+  if (!layer) return;
+  layer.innerHTML = '';
+  if (!state.distanceMapMode) return;
+
+  const candidates = filterByDistanceClues(state.distanceClues);
+  const derived = computeDerivedDistances(candidates);
+  for (const [id, value] of derived) {
+    const n = state.nodesById.get(id);
+    if (!n) continue;
+    appendDistanceBadge(layer, n, value === '>20' ? '20+' : String(value), 'derived');
+  }
+
+  for (const clue of state.distanceClues) {
+    const n = state.nodesById.get(clue.fromId);
+    if (!n) continue;
+    appendDistanceBadge(layer, n, clue.distance === '>20' ? '20+' : String(clue.distance), 'clue');
+  }
+  if (state.distanceTypingId) {
+    const n = state.nodesById.get(state.distanceTypingId);
+    if (n) appendDistanceBadge(layer, n, (state.distanceTypingBuffer || '') + '▏', 'typing');
+  }
+}
+
+function getSuggestedDistanceFromId(candidates) {
+  const usedIds = new Set(state.distanceClues.map(c => c.fromId));
+  const currentPos = state.distanceClues.length
+    ? state.distanceClues[state.distanceClues.length - 1].fromId
+    : DISTANCE_LOCATOR_START_ID;
+  return suggestNextDistanceQuery(candidates, usedIds, currentPos)?.id || DISTANCE_LOCATOR_START_ID;
+}
+
+function applyDistanceMapHighlight() {
+  clearDistanceMapHighlight();
+  if (!state.distanceMapMode) return;
+  const candidates = filterByDistanceClues(state.distanceClues);
+  if (candidates.length === 1) {
+    const el = nodesLayer.querySelector(`[data-id="${CSS.escape(candidates[0].id)}"]`);
+    if (el) el.classList.add('distanceConfirmed');
+    focusOnLocation(candidates[0].id);
+    return;
+  }
+  if (!candidates.length) return;
+  for (const n of candidates) {
+    const el = nodesLayer.querySelector(`[data-id="${CSS.escape(n.id)}"]`);
+    if (el) el.classList.add('distanceCandidate');
+  }
+  const fromId = getSuggestedDistanceFromId(candidates);
+  if (fromId) {
+    const el = nodesLayer.querySelector(`[data-id="${CSS.escape(fromId)}"]`);
+    if (el) el.classList.add('distanceSuggested');
+    focusOnLocation(fromId);
+  }
+}
+
+function clearDistanceMapHighlight() {
+  document.querySelectorAll('.sqNode.distanceCandidate').forEach(el => el.classList.remove('distanceCandidate'));
+  document.querySelectorAll('.sqNode.distanceConfirmed').forEach(el => el.classList.remove('distanceConfirmed'));
+  document.querySelectorAll('.sqNode.distanceSuggested').forEach(el => el.classList.remove('distanceSuggested'));
 }
 
 function renderRoute(result) {
@@ -1724,6 +2046,17 @@ function fitToContent() {
   setView(x, y, scale);
 }
 
+let viewAnimTimer = null;
+function animateView(x, y, scale) {
+  worldGroup.classList.add('smoothPan');
+  setView(x, y, scale);
+  if (viewAnimTimer) clearTimeout(viewAnimTimer);
+  viewAnimTimer = setTimeout(() => {
+    worldGroup.classList.remove('smoothPan');
+    viewAnimTimer = null;
+  }, 480);
+}
+
 function focusOnBox(x, y, w, h, padFactor = 1.8) {
   const wrapRect = mapWrap.getBoundingClientRect();
   const cx = x + w / 2, cy = y + h / 2;
@@ -1731,7 +2064,7 @@ function focusOnBox(x, y, w, h, padFactor = 1.8) {
   const scale = Math.min(wrapRect.width / targetW, wrapRect.height / targetH);
   const minScale = (state.fitScale || 0.08) / 2;
   const clampedScale = Math.min(4, Math.max(minScale, scale));
-  setView(wrapRect.width / 2 - cx * clampedScale, wrapRect.height / 2 - cy * clampedScale, clampedScale);
+  animateView(wrapRect.width / 2 - cx * clampedScale, wrapRect.height / 2 - cy * clampedScale, clampedScale);
 }
 
 function focusOnLocation(id) {
@@ -1739,11 +2072,17 @@ function focusOnLocation(id) {
   if (box) focusOnBox(box.x, box.y, box.w, box.h);
 }
 
+function stopViewAnimation() {
+  if (viewAnimTimer) { clearTimeout(viewAnimTimer); viewAnimTimer = null; }
+  worldGroup.classList.remove('smoothPan');
+}
+
 function setupPanZoom() {
   let dragging = false, lastX = 0, lastY = 0;
   mapWrap.addEventListener('dragstart', (e) => e.preventDefault());
   mapWrap.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    stopViewAnimation();
     dragging = true; lastX = e.clientX; lastY = e.clientY;
     mapWrap.classList.add('dragging');
   });
@@ -1756,6 +2095,7 @@ function setupPanZoom() {
   });
   mapWrap.addEventListener('wheel', (e) => {
     e.preventDefault();
+    stopViewAnimation();
     const rect = mapWrap.getBoundingClientRect();
     const mx = e.clientX - rect.left, my = e.clientY - rect.top;
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
@@ -1831,10 +2171,21 @@ function setupControls() {
     buildLocatorGrid();
     runLocatorSearch();
   });
+  document.getElementById('distanceLocatorBtn').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    toggleDistanceMode();
+  });
   document.addEventListener('click', hideContextMenu);
   document.addEventListener('click', (ev) => {
     const panel = document.getElementById('nodeInfoPanel');
     if (panel.style.display !== 'none' && !panel.contains(ev.target)) hideNodeInfoPanel();
+  });
+
+  mapWrap.addEventListener('click', (ev) => {
+    if (!state.distanceMapMode || !state.distanceTypingId) return;
+    if (ev.target.closest && ev.target.closest('.sqNode')) return;
+    if (state.distanceTypingBuffer) commitDistanceTyping();
+    else cancelDistanceTyping();
   });
   document.addEventListener('contextmenu', (ev) => {
     if (ctxMenuEl && !ctxMenuEl.contains(ev.target)) hideContextMenu();
@@ -1845,9 +2196,33 @@ function setupControls() {
     if (ev.key === 'Escape') {
       hideContextMenu();
       hideNodeInfoPanel();
-      hideLocatorPanel();
+      if (state.distanceTypingId) cancelDistanceTyping();
+      else if (state.distanceMapMode) exitDistanceMapMode();
+      else hideLocatorPanel();
       document.getElementById('settingsMenu').style.display = 'none';
       if (state.pickMode) exitPickMode();
+    }
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (!state.distanceTypingId) return;
+    if (ev.key >= '0' && ev.key <= '9') {
+      ev.preventDefault();
+      const candidate = state.distanceTypingBuffer + ev.key;
+      if (candidate.length <= 2 && Number(candidate) <= 20) {
+        state.distanceTypingBuffer = candidate;
+        renderDistanceLabels();
+      }
+    } else if (ev.key === 'Backspace') {
+      ev.preventDefault();
+      state.distanceTypingBuffer = state.distanceTypingBuffer.slice(0, -1);
+      renderDistanceLabels();
+    } else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      commitDistanceTyping();
+    } else if (ev.key === '+') {
+      ev.preventDefault();
+      commitDistanceTypingFar();
     }
   });
 }

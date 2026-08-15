@@ -88,6 +88,8 @@ main { flex: 1; display: flex; min-height: 0; }
 #mapSvg { width: 100%; height: 100%; display: block; }
 #mapSvg image { -webkit-user-drag: none; }
 
+#worldGroup.smoothPan { transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1); }
+
 #pickHint {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
   background: rgba(43, 108, 176, 0.95); color: #fff; padding: 8px 14px;
@@ -99,6 +101,12 @@ main { flex: 1; display: flex; min-height: 0; }
   border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px;
 }
 #pickCancelBtn:hover { background: rgba(255, 255, 255, 0.35); }
+.pickHintBtn {
+  background: rgba(255, 255, 255, 0.2); border: none; color: #fff;
+  border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 12px;
+  white-space: nowrap;
+}
+.pickHintBtn:hover { background: rgba(255, 255, 255, 0.35); }
 
 .thumbBox { fill: rgba(202, 182, 141, 0.15); stroke: #3d8f4c; stroke-width: 3; }
 .thumbGrid { stroke: #ff2fd0; stroke-width: 0.5; stroke-opacity: 0.5; }
@@ -150,6 +158,21 @@ main { flex: 1; display: flex; min-height: 0; }
 .sqNode.currentLocation rect.box { fill: rgba(90, 200, 255, 0.5); stroke: #5ac8ff; stroke-width: 5; }
 .sqNode.selected rect.box { stroke: #ff2fd0; stroke-width: 6; }
 .sqNode.locatorVariantHighlight rect.box { fill: rgba(255, 47, 208, 0.35); stroke: #ff2fd0; stroke-width: 5; }
+.sqNode.distanceCandidate rect.box { fill: rgba(255, 159, 10, 0.25); stroke: #ff9f0a; stroke-width: 4; }
+.sqNode.distanceConfirmed rect.box { fill: rgba(61, 220, 132, 0.45); stroke: #3ddc84; stroke-width: 5; }
+.sqNode.distanceSuggested rect.box { stroke: #21d0e8; stroke-width: 5; animation: locatorSuggestedPulse 1.4s ease-in-out infinite; }
+
+.distanceBadge { pointer-events: none; }
+.distanceBadgeBg { stroke-width: 2.5px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.distanceBadgeBg.clue { fill: #0a2e33; stroke: #21d0e8; }
+.distanceBadgeBg.typing { fill: #3a2e00; stroke: #ffd23f; }
+.distanceBadgeBg.derived { fill: #211a38; stroke: #a78bfa; opacity: 0.9; }
+.distanceBadgeText {
+  font-weight: 800; text-anchor: middle; pointer-events: none;
+}
+.distanceBadgeText.clue { fill: #21d0e8; font-size: 18px; }
+.distanceBadgeText.typing { fill: #ffd23f; font-size: 18px; }
+.distanceBadgeText.derived { fill: #a78bfa; font-size: 15px; opacity: 0.9; }
 .sqNode text.idLabel {
   fill: #ffdd55; font-size: 26px; font-weight: 600;
   paint-order: stroke; stroke: #000; stroke-width: 3px;
@@ -306,6 +329,14 @@ main { flex: 1; display: flex; min-height: 0; }
   border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 11px;
 }
 .locatorStepUndoBtn:hover { color: #fff; border-color: #5ac8ff; }
+
+.distanceLocatorForm { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+.distanceLocatorInput {
+  width: 70px; background: #0a0f18; border: 1px solid #35455e; border-radius: 4px;
+  color: #e8edf5; padding: 5px 8px; font-size: 13px;
+}
+.distanceLocatorInput:focus { outline: none; border-color: #5ac8ff; }
+.distanceLocatorError { color: #ff5f5f; font-size: 12px; margin-top: 4px; }
 
 .edgeLine { fill: none; stroke-linecap: round; }
 .edgeLine.bidir { stroke: #ffea40; stroke-width: 4; }
